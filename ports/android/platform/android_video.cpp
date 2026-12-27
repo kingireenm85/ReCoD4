@@ -37,6 +37,10 @@ jmethodID Method(JNIEnv *env, const char *name, const char *signature)
     kisak::android::CheckException(env, name);
     return method;
 }
+
+// Temporary diagnostics: capture the first decoded YUV frames so the Android
+// decoder's actual plane layout can be compared with the engine's texture input.
+static int g_videoDiagnosticFrames = 0;
 } // namespace
 
 struct KisakVideoPlayer
@@ -195,6 +199,26 @@ if (lastByte >= static_cast<uint64_t>(capacity[plane]))
         }
         frame->widths[plane] = planeWidth;
         frame->heights[plane] = planeHeight;
+    }
+
+    if (g_videoDiagnosticFrames < 3)
+    {
+        ++g_videoDiagnosticFrames;
+        __android_log_print(ANDROID_LOG_INFO, "ReCoD4Video",
+            "frame=%d image=%dx%d crop=%d,%d %dx%d Y=%dx%d stride=%zu U=%dx%d stride=%zu V=%dx%d stride=%zu",
+            g_videoDiagnosticFrames, info[0], info[1], cropLeft, cropTop, lumaWidth, lumaHeight,
+            frame->widths[0], frame->heights[0], frame->strides[0],
+            frame->widths[1], frame->heights[1], frame->strides[1],
+            frame->widths[2], frame->heights[2], frame->strides[2]);
+        for (int plane = 0; plane < 3; ++plane)
+        {
+            const uint8_t *sample = frame->planes[plane];
+__android_log_print(ANDROID_LOG_INFO, "ReCoD4Video",
+    "frame=%d plane=%d rowStride=%d pixelStride=%d position=%d capacity=%lld first=%02X",
+    g_videoDiagnosticFrames, plane, info[2 + plane * 2], info[3 + plane * 2],
+    info[12 + plane], static_cast<long long>(capacity[plane]),
+    sample ? sample[0] : 0);
+        }
     }
     return 1;
 }
