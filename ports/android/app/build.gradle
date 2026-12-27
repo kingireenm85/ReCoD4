@@ -12,7 +12,7 @@ android {
     ndkVersion "28.2.13676358"
 
     defaultConfig {
-        applicationId "com.devz.cod4android"
+        applicationId "com.devz.cod4android.fixed"
         minSdk 24
         targetSdk 35
         versionCode 5
@@ -46,12 +46,9 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (keystoreFile) {
-                signingConfig signingConfigs.release
-            }
-        }
+signingConfig signingConfigs.debug
+                    }
     }
-
     externalNativeBuild {
         cmake {
             path file("../CMakeLists.txt")
