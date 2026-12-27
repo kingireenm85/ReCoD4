@@ -99,14 +99,14 @@ extern "C" int KisakVideo_NextFrame(KisakVideoPlayer *player, KisakVideoFrame *f
     jmethodID latest = env ? Method(env, "videoLatestFrame", "(I[I)[Ljava/nio/ByteBuffer;") : nullptr;
     if (!latest)
         return 0;
-    jintArray infoArray = env->NewIntArray(12);
+    jintArray infoArray = env->NewIntArray(15);
     auto buffers = static_cast<jobjectArray>(env->CallStaticObjectMethod(kisak::android::Bridge(), latest, player->id, infoArray));
     if (kisak::android::CheckException(env, "videoLatestFrame") || !buffers)
     {
         env->DeleteLocalRef(infoArray);
         return 0;
     }
-    jint info[12] = {};
+    jint info[15] = {};
     env->GetIntArrayRegion(infoArray, 0, 12, info);
     env->DeleteLocalRef(infoArray);
     const uint8_t *base[3] = {};
