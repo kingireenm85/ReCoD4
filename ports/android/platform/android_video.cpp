@@ -110,14 +110,32 @@ extern "C" int KisakVideo_NextFrame(KisakVideoPlayer *player, KisakVideoFrame *f
     env->GetIntArrayRegion(infoArray, 0, 15, info);
     env->DeleteLocalRef(infoArray);
     const uint8_t *base[3] = {};
-    for (int plane = 0; plane < 3; ++plane)
+jlong capacity[3] = {};
+
+for (int plane = 0; plane < 3; ++plane)
+{
+    jobject buffer = env->GetObjectArrayElement(buffers, plane);
+
+    if (buffer)
     {
-        jobject buffer = env->GetObjectArrayElement(buffers, plane);
-        base[plane] = buffer ? static_cast<const uint8_t *>(env->GetDirectBufferAddress(buffer)) : nullptr;
-        if (buffer)
-            env->DeleteLocalRef(buffer);
+        const uint8_t *address =
+            static_cast<const uint8_t *>(env->GetDirectBufferAddress(buffer));
+
+        const jlong bufferCapacity = env->GetDirectBufferCapacity(buffer);
+        const jint position = info[12 + plane];
+
+        if (address && bufferCapacity > 0 &&
+            position >= 0 && static_cast<jlong>(position) < bufferCapacity)
+        {
+            base[plane] = address + position;
+            capacity[plane] = bufferCapacity - position;
+        }
+
+        env->DeleteLocalRef(buffer);
     }
-    env->DeleteLocalRef(buffers);
+}
+
+env->DeleteLocalRef(buffers);
     if (!base[0] || !base[1] || !base[2])
         return 0;
     player->started = true;
@@ -133,11 +151,27 @@ extern "C" int KisakVideo_NextFrame(KisakVideoPlayer *player, KisakVideoFrame *f
     const int chromaWidth = (lumaWidth + 1) / 2, chromaHeight = (lumaHeight + 1) / 2;
     for (int plane = 0; plane < 3; ++plane)
     {
-        const int rowStride = info[2 + plane * 2], pixelStride = std::max<int>(info[3 + plane * 2], 1);
+        const int rowStride = info[2 + plane * 2], pixelStride = info[3 + plane * 2];
         const int cropX = plane == 0 ? cropLeft : cropLeft / 2;
         const int cropY = plane == 0 ? cropTop : cropTop / 2;
         const int planeWidth = plane == 0 ? lumaWidth : chromaWidth;
         const int planeHeight = plane == 0 ? lumaHeight : chromaHeight;
+        if (rowStride <= 0 || pixelStride <= 0 ||
+    planeWidth <= 0 || planeHeight <= 0)
+    return 0;
+        if (cropX < 0 || cropY < 0 || capacity[plane] <= 0)
+    return 0;
+
+const uint64_t offset =
+    static_cast<uint64_t>(cropY) * rowStride +
+    static_cast<uint64_t>(cropX) * pixelStride;
+
+const uint64_t lastByte = offset +
+    static_cast<uint64_t>(planeHeight - 1) * rowStride +
+    static_cast<uint64_t>(planeWidth - 1) * pixelStride;
+
+if (lastByte >= static_cast<uint64_t>(capacity[plane]))
+    return 0;
         const uint8_t *origin = base[plane] + static_cast<size_t>(cropY) * rowStride + static_cast<size_t>(cropX) * pixelStride;
         if (pixelStride == 1)
         {
