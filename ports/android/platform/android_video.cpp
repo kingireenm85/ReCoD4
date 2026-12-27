@@ -142,6 +142,14 @@ for (int plane = 0; plane < 3; ++plane)
 env->DeleteLocalRef(buffers);
     if (!base[0] || !base[1] || !base[2])
         return 0;
+    __android_log_print(ANDROID_LOG_INFO, "ReCoD4Video",
+    "native U=%p V=%p same=%d U0=%02X V0=%02X rowU=%d pixU=%d rowV=%d pixV=%d posU=%d posV=%d",
+    (const void *)base[1],
+    (const void *)base[2],
+    base[1] == base[2],
+    (unsigned)base[1][0],
+    (unsigned)base[2][0],
+    info[4], info[5], info[6], info[7], info[13], info[14]);
     player->started = true;
     player->lastFrameTime = Now();
 
