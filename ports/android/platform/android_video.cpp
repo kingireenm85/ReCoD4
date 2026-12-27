@@ -107,7 +107,7 @@ extern "C" int KisakVideo_NextFrame(KisakVideoPlayer *player, KisakVideoFrame *f
         return 0;
     }
     jint info[15] = {};
-    env->GetIntArrayRegion(infoArray, 0, 12, info);
+    env->GetIntArrayRegion(infoArray, 0, 15, info);
     env->DeleteLocalRef(infoArray);
     const uint8_t *base[3] = {};
     for (int plane = 0; plane < 3; ++plane)
