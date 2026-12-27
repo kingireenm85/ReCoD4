@@ -78,7 +78,7 @@ final class Videos {
      */
     static ByteBuffer[] latestFrame(int id, int[] info) {
         Entry entry = players.get(id);
-        if (entry == null || entry.reader == null || info.length < 12)
+        if (entry == null || entry.reader == null || info.length < 15)
             return null;
         Image image;
         try {
@@ -97,15 +97,18 @@ final class Videos {
         Rect crop = image.getCropRect();
         info[0] = image.getWidth();
         info[1] = image.getHeight();
-        for (int i = 0; i < 3; ++i) {
-            info[2 + i * 2] = planes[i].getRowStride();
-            info[3 + i * 2] = planes[i].getPixelStride();
-        }
+        ByteBuffer[] buffers = new ByteBuffer[3];
+for (int i = 0; i < 3; ++i) {
+    info[2 + i * 2] = planes[i].getRowStride();
+    info[3 + i * 2] = planes[i].getPixelStride();
+    buffers[i] = planes[i].getBuffer();
+    info[12 + i] = buffers[i].position();
+}
         info[8] = crop.left;
         info[9] = crop.top;
         info[10] = crop.width();
         info[11] = crop.height();
-        return new ByteBuffer[] {planes[0].getBuffer(), planes[1].getBuffer(), planes[2].getBuffer()};
+        return buffers;
     }
 
     static int durationMsec(int id) {
