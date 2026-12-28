@@ -27,9 +27,12 @@ final class Videos {
     private static final class Entry {
         final MediaPlayer player;
         ImageReader reader;
-        Image current; // the frame the engine is reading; closed when the next one is taken
+        Image current;
         volatile int state = PLAYING;
-        Entry(MediaPlayer player) { this.player = player; }
+
+        Entry(MediaPlayer player) {
+            this.player = player;
+        }
     }
 
     private static final Map<Integer, Entry> players = new ConcurrentHashMap<>();
@@ -38,36 +41,58 @@ final class Videos {
     static int open(String path, float volume) {
         MediaPlayer player = new MediaPlayer();
         Entry entry = new Entry(player);
+
         try {
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                     .build());
+
             player.setDataSource(path);
+
             float level = Math.max(0f, Math.min(1f, volume));
             player.setVolume(level, level);
+
             player.setOnCompletionListener(p -> entry.state = COMPLETED);
+
             player.setOnErrorListener((p, what, extra) -> {
                 System.err.println("Video: MediaPlayer error " + what + "/" + extra + " for " + path);
                 entry.state = ERROR;
                 return true;
             });
+
             player.prepare();
-            int width = player.getVideoWidth(), height = player.getVideoHeight();
+
+            int width = player.getVideoWidth();
+            int height = player.getVideoHeight();
+
             if (width <= 0 || height <= 0)
                 throw new IllegalStateException("no video track");
-            entry.reader = ImageReader.newInstance(width, height, ImageFormat.YUV_420_888, 3);
+
+            entry.reader = ImageReader.newInstance(
+                    width,
+                    height,
+                    ImageFormat.YUV_420_888,
+                    3
+            );
+
             player.setSurface(entry.reader.getSurface());
             player.start();
+
         } catch (Exception e) {
             System.err.println("Video: cannot play " + path + ": " + e);
+
             player.release();
+
             if (entry.reader != null)
                 entry.reader.close();
+
             return 0;
         }
+
         int id = nextId.getAndIncrement();
         players.put(id, entry);
+
         return id;
     }
 
@@ -78,43 +103,63 @@ final class Videos {
      */
     static ByteBuffer[] latestFrame(int id, int[] info) {
         Entry entry = players.get(id);
+
         if (entry == null || entry.reader == null || info.length < 15)
             return null;
+
         Image image;
+
         try {
             image = entry.reader.acquireLatestImage();
         } catch (IllegalStateException e) {
             return null;
         }
+
         if (image == null)
             return null;
+
         if (entry.current != null)
             entry.current.close();
+
         entry.current = image;
+
         Image.Plane[] planes = image.getPlanes();
-        if (planes.length < 3)
+
+        if (planes.length < 3) {
+            image.close();
+            entry.current = null;
             return null;
+        }
+
         Rect crop = image.getCropRect();
+
         info[0] = image.getWidth();
         info[1] = image.getHeight();
+
         ByteBuffer[] buffers = new ByteBuffer[3];
-for (int i = 0; i < 3; ++i) {
-    info[2 + i * 2] = planes[i].getRowStride();
-    info[3 + i * 2] = planes[i].getPixelStride();
-    buffers[i] = planes[i].getBuffer();
-    info[12 + i] = buffers[i].position();
-}
+
+        for (int i = 0; i < 3; ++i) {
+            info[2 + i * 2] = planes[i].getRowStride();
+            info[3 + i * 2] = planes[i].getPixelStride();
+
+            buffers[i] = planes[i].getBuffer();
+            info[12 + i] = buffers[i].position();
+        }
+
         info[8] = crop.left;
         info[9] = crop.top;
         info[10] = crop.width();
         info[11] = crop.height();
+
         return buffers;
     }
 
     static int durationMsec(int id) {
         Entry entry = players.get(id);
+
         if (entry == null)
             return -1;
+
         try {
             return entry.player.getDuration();
         } catch (IllegalStateException e) {
@@ -124,15 +169,20 @@ for (int i = 0; i < 3; ++i) {
 
     static void close(int id) {
         Entry entry = players.remove(id);
+
         if (entry == null)
             return;
+
         try {
             entry.player.stop();
         } catch (IllegalStateException ignored) {
         }
+
         entry.player.release();
+
         if (entry.current != null)
             entry.current.close();
+
         if (entry.reader != null)
             entry.reader.close();
     }
@@ -144,8 +194,10 @@ for (int i = 0; i < 3; ++i) {
 
     static int positionMsec(int id) {
         Entry entry = players.get(id);
+
         if (entry == null)
             return 0;
+
         try {
             return entry.player.getCurrentPosition();
         } catch (IllegalStateException e) {
@@ -155,8 +207,10 @@ for (int i = 0; i < 3; ++i) {
 
     static void setPaused(int id, boolean paused) {
         Entry entry = players.get(id);
+
         if (entry == null || entry.state == COMPLETED || entry.state == ERROR)
             return;
+
         try {
             if (paused) {
                 entry.player.pause();
@@ -174,15 +228,21 @@ for (int i = 0; i < 3; ++i) {
     static void pauseAll(boolean paused) {
         for (Map.Entry<Integer, Entry> e : players.entrySet()) {
             Entry entry = e.getValue();
+
             if (paused && entry.state == PLAYING) {
                 try {
                     entry.player.pause();
-                } catch (IllegalStateException ignored) {
+                    entry.state = PAUSED;
+                } catch (IllegalStateException e1) {
+                    entry.state = ERROR;
                 }
-            } else if (!paused && entry.state == PLAYING) {
+
+            } else if (!paused && entry.state == PAUSED) {
                 try {
                     entry.player.start();
-                } catch (IllegalStateException ignored) {
+                    entry.state = PLAYING;
+                } catch (IllegalStateException e1) {
+                    entry.state = ERROR;
                 }
             }
         }
